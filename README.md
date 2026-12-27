@@ -1,3 +1,7 @@
+> [!NOTE]
+> **Fork note — wait timeout reminders proposal.** This fork carries an opt-in, tiered reminder after fruitless waits in the official `job_output(wait: true)` and `wait_agent` primitives: branch [`feat/wait-timeout-reminders`](../../tree/feat/wait-timeout-reminders), commit `ef02e42e`.
+> 这个 fork 的由来、试过的方案和最终取舍见 **[WAIT-TIMEOUT-REMINDERS.md](WAIT-TIMEOUT-REMINDERS.md)**（中文长文）。上游目前关闭了外部 PR 和 Issue，讨论入口见官方 [Discussion #16738](https://github.com/deepseek-ai/deepseek-harness/discussions/16738)。
+
 # DeepSeek Harness
 
 English | [中文](README.zh.md)
