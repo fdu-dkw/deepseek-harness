@@ -1,0 +1,96 @@
+{
+  "schemaVersion": 1,
+  "id": "dsh-wait-reminders-desktop",
+  "feature": "Opt-in tiered wait timeout reminders",
+  "dshVersion": "0.4.0-rc.1",
+  "platform": "win32-x64",
+  "sourceCommit": "ef02e42e691a9f658b0cc6d2077d81ef3f6956d3",
+  "originalArchive": {
+    "size": 248395180,
+    "sha256": "b641e38981f3dd26b1bc872d364df14f9958c06f31cde0dd9c8165cdb5108b29"
+  },
+  "patchedArchive": {
+    "size": 248506672,
+    "sha256": "9d977f13bac4bf072801cae73679de89a2d66fd20e45bbab97d6bb8ef2b3e76d"
+  },
+  "backupSuffix": ".dsh-wait-reminders.bak",
+  "expectedEnabledConfigs": 6,
+  "inventory": {
+    "leafEntries": 23577,
+    "packedFiles": 21821,
+    "unpackedFiles": 1756,
+    "links": 0,
+    "directories": 4329,
+    "listSha256": "17340c9bef667ea224dd82fdc4b5daa9c0f0ef1ad7bc5bd2c395ae2889001c5a"
+  },
+  "presets": [
+    {
+      "id": "cordis",
+      "archivePath": "dsh/node_modules/@deepseek-ai/dsh-web-app/presets/cordis.patch.yml"
+    },
+    {
+      "id": "standard",
+      "archivePath": "dsh/node_modules/@deepseek-ai/dsh-web-app/presets/standard.patch.yml"
+    },
+    {
+      "id": "ptc",
+      "archivePath": "dsh/node_modules/@deepseek-ai/dsh-web-app/presets/ptc.patch.yml"
+    }
+  ],
+  "replacements": [
+    {
+      "archivePath": "dsh/node_modules/@deepseek-ai/dsh-tool-jobs/lib/index.js",
+      "payload": "payload/tool-jobs/lib/index.js",
+      "size": 24038,
+      "sha256": "a1b211d6c7a36202b9e6ae458a37633635936029bc4739e6f27e716ac4cca7f4"
+    },
+    {
+      "archivePath": "dsh/node_modules/@deepseek-ai/dsh-tool-subagent-control/lib/index.js",
+      "payload": "payload/tool-subagent-control/lib/index.js",
+      "size": 16405,
+      "sha256": "14056f1aa9318ef105c8260e037915dabefe6cc4f443ac7ae97b4af5ffe0fdc3"
+    },
+    {
+      "archivePath": "dsh/node_modules/@deepseek-ai/dsh-tool-jobs/src/index.ts",
+      "payload": "payload/tool-jobs/src/index.ts",
+      "size": 32866,
+      "sha256": "c909b0c00ba6720794d72754be2de6a91273a531eb6f401723dc823868c7c83c"
+    },
+    {
+      "archivePath": "dsh/node_modules/@deepseek-ai/dsh-tool-subagent-control/src/index.ts",
+      "payload": "payload/tool-subagent-control/src/index.ts",
+      "size": 7373,
+      "sha256": "bdb788814eac36eeea3171d97c5e5da6149cd5eff05fa415363fa39bddebfc77"
+    },
+    {
+      "archivePath": "dsh/node_modules/@deepseek-ai/dsh-tool-subagent-control/src/wait-agent.ts",
+      "payload": "payload/tool-subagent-control/src/wait-agent.ts",
+      "size": 9567,
+      "sha256": "dc40723e609093fab138153067bc107086760f7d8fdf948723690126ecda8eec"
+    },
+    {
+      "archivePath": "dsh/node_modules/@deepseek-ai/dsh-web-app/presets/cordis.patch.yml",
+      "payload": "payload/presets/cordis.patch.yml",
+      "size": 7218,
+      "sha256": "3ffa647e01b28cdb58d1dd19fbf5fb0f108fc04b3ec304f37e9ac2af3bcb1fea"
+    },
+    {
+      "archivePath": "dsh/node_modules/@deepseek-ai/dsh-web-app/presets/standard.patch.yml",
+      "payload": "payload/presets/standard.patch.yml",
+      "size": 7014,
+      "sha256": "e755966dd7222e838ecc1e129612f63495e8f840d01bb5db6b31fae03d2a794e"
+    },
+    {
+      "archivePath": "dsh/node_modules/@deepseek-ai/dsh-web-app/presets/ptc.patch.yml",
+      "payload": "payload/presets/ptc.patch.yml",
+      "size": 7011,
+      "sha256": "8c678ba839c15e035d92e307b8266c07cf3eaf1d6ccae4b1acbed7a81d724bf1"
+    }
+  ],
+  "payloadOrigin": {
+    "commit": "ef02e42e691a9f658b0cc6d2077d81ef3f6956d3",
+    "branch": "feat/wait-timeout-reminders",
+    "platform": "Windows x64 build of the fork feature branch",
+    "note": "lib/index.js files are the prebuilt Windows payloads verified against the feature commit; src/*.ts files are copied verbatim from ef02e42e. Preset YAML files are derived from the official Desktop 0.4.0-rc.1 archive by enabling waitReminder on tool-jobs and tool-subagent-control in cordis, standard, and ptc."
+  }
+}
