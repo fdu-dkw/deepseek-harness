@@ -45,7 +45,7 @@ kind: "package-reference"
 
 ### 最小配置
 
-不带配置加载插件是常用路径；`waitTimeoutMs` 高于 `maxWaitTimeoutMs` 时会在加载时失败。
+不带配置加载插件是常用路径；`waitTimeoutMs` 高于 `maxWaitTimeoutMs` 时会在加载时失败。设置 `waitReminder.enabled: true` 会为任务仍处于活动状态时返回的 `job_output` 等待附上分级提醒；空的 tier 列表、非递增的 `after` 值和空的 tier 文本即使在策略禁用时也会在加载时失败。
 
 ```yaml
 - name: '@deepseek-ai/dsh-tool-jobs'
@@ -58,6 +58,8 @@ kind: "package-reference"
 | `completionDelivery` | `wakeup` | `wakeup` 为空闲所有者开启一轮；`quiet` 让通知继续待领 |
 | `maxConsecutiveWakes` | 未设置 | 一个所有者可由唤醒开启的轮数，超出后通知降级为注入；未设置即不封顶 |
 | `inlineOutputBytes` | `2048` | 内联携带任务输出和最终结果的完整通知的最大长度；`0` 表示从不内联 |
+| `waitReminder.enabled` | `false` | 在 `job_output` 等待于任务仍活动时返回后，附上当前 tier 的提醒 |
+| `waitReminder.tiers` | 1 次和 3 次无果等待两个 tier | 有序的 `{ after, text }` 条目；`after` 是递增的正整数，`{count}` 展开为连续无果等待次数 |
 
 生成的[配置目录](../../../docs/config-catalog.zh.md#deepseek-aidsh-tool-jobs)是每个受支持字段及其 JSDoc 的穷尽式真源。
 
@@ -168,6 +170,36 @@ Track every background job id you start. You are notified in-session when a job 
 
 仅追加；新可见内容位于可复用请求前缀之后，不会使现有 KV Cache 条目失效。
 
+### 等待提醒
+
+#### 模型看到什么
+
+启用 `waitReminder.enabled: true` 后，请求了 `wait: true` 且在任务仍活动时返回的 `job_output` 调用会在结果之后附加当前 tier 的文本作为通知。每个任务各自统计连续无果等待次数，非等待读取不计数；终止状态的 `job_output` 结果会清除该任务的计数，任务 id 在第一次等待前从零开始。当前 tier 是 `after` 阈值已达到的最后一项，`{count}` 展开为当前计数。该策略默认禁用。随附 tier 的文本为：
+
+##### 第一档提醒（一次无果等待）
+
+```markdown
+This wait ended with the job still running.
+The `waiting-well` skill says: "If only a new event would give you more to do, end the turn." Ending your turn is safe: the completion notice wakes an idle owner in a new turn.
+If you are otherwise idle, end your turn with a short status; if you truly must keep monitoring, write a script to watch for the state change or poll the status instead of waiting yourself.
+```
+
+##### 后续档提醒（三次无果等待）
+
+```markdown
+This wait ended with the job still running ({count} waits without a result).
+Repeated waits are not producing a result. The `waiting-well` skill says: "If only a new event would give you more to do, end the turn." Ending your turn is safe: the completion notice wakes an idle owner in a new turn.
+If you are otherwise idle, end your turn with a short status; if you truly must keep monitoring, write a script to watch for the state change or poll the status instead of waiting yourself.
+```
+
+#### Token 影响
+
+禁用时或首个提醒 tier 触发前为零 token。每条提醒在压缩前保留在该 agent 的历史中，长度随配置的 tier 文本变化。
+
+#### KV Cache 影响
+
+通过 deferContext 追加在本次调用的既有工具结果之后，仅追加；新可见内容位于可复用请求前缀之后，不会使现有 KV Cache 条目失效。
+
 ## 已知限制与延期工作
 
 <a id="known-limitations-and-deferred-work"></a>
@@ -179,6 +211,8 @@ Track every background job id you start. You are notified in-session when a job 
 - **插件重新加载会丢弃结算时取走的输出**——取走任务读取的通知会把该读取暂存在插件内存中，直到通知被记录或被 `job_output` 收走；而注册表已经交出该读取，因此在此期间重新加载会让 `job_output` 只得到 `(no new output)`。
 - **已花掉的唤醒预算不会随时间恢复**——设置了 `maxConsecutiveWakes` 时，只有用户撰写的输入才能补充，因此预算耗尽的无人值守 agent 要等到其他原因开启下一轮时才收走剩余通知，且客户端不会显示有通知在等待。
 - **待领于空闲所有者的通知无法在该所有者释放后存活**——释放时的取消会清空未领取的 inbox，日志保留插入/取消这一对作为记录。
+- **等待提醒假设宿主存活以接收完成唤醒**——在 agent 空闲后即退出的一次性宿主（例如 `dsh --profile headless`）不会为后续唤醒保留有主后台任务。请在这类 profile 中保持 `waitReminder` 禁用；在那里启用可能让模型在收走仍在运行的任务前结束轮次。
+- **等待提醒计数是进程本地的**——插件重新加载、进程重启或 Agent 被替换都会把每个任务的连续等待次数重置为零；计数只是引导状态，不是 Session 历史。
 - **模型读取只有单一消费方**——独立观察者使用注册表非消耗的 `readAt`（Web 客户端的 `job.follow`），而不是这些工具。
 - **无 owner 的任务没有会话隔离**——外部调用方必须提供策略或避开这些任务。
 

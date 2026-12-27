@@ -45,7 +45,7 @@ Waking is unbounded by default: an unattended agent that chains background comma
 
 ### Minimal configuration
 
-Loading the plugin with no config is the common path; a `waitTimeoutMs` above `maxWaitTimeoutMs` fails at load.
+Loading the plugin with no config is the common path; a `waitTimeoutMs` above `maxWaitTimeoutMs` fails at load. `waitReminder.enabled: true` opts into tiered reminders on `job_output` waits that return while the job is still active; empty tiers, non-increasing `after` values, and empty tier text fail at load even while the policy is disabled.
 
 ```yaml
 - name: '@deepseek-ai/dsh-tool-jobs'
@@ -58,6 +58,8 @@ Loading the plugin with no config is the common path; a `waitTimeoutMs` above `m
 | `completionDelivery` | `wakeup` | `wakeup` opens a turn on an idle owner; `quiet` leaves the notice pending |
 | `maxConsecutiveWakes` | unset | Turns one owner may open by wake before notices degrade to injection; unset means no cap |
 | `inlineOutputBytes` | `2048` | Largest complete notice that carries the job's output and final result inline; `0` never inlines |
+| `waitReminder.enabled` | `false` | Append the active tier's reminder after a `job_output` wait returns while the job is still active |
+| `waitReminder.tiers` | tiers at 1 and 3 waits without a result | Ordered `{ after, text }` entries; `after` is an increasing positive whole number and `{count}` expands to the consecutive wait count |
 
 The generated [configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-tool-jobs) is the exhaustive source for every accepted field and its JSDoc.
 
@@ -168,6 +170,36 @@ Results and notices remain in parent history until compaction. Stream reads do n
 
 Append-only; newly visible content follows the reusable request prefix and does not invalidate existing KV Cache entries.
 
+### Wait reminders
+
+#### What the model sees
+
+With `waitReminder.enabled: true`, a `job_output` call that requested `wait: true` and returned while the job is still active attaches the active tier's text as a notice after the result. Each job has its own count of consecutive waits without a terminal result; non-wait reads do not count. A terminal `job_output` result clears that job's count, and a job id starts at zero before its first wait. The active tier is the last entry whose `after` threshold is reached, and `{count}` expands to the current count. The policy is disabled by default. The shipped tiers read:
+
+##### First-tier reminder (one wait without a result)
+
+```markdown
+This wait ended with the job still running.
+The `waiting-well` skill says: "If only a new event would give you more to do, end the turn." Ending your turn is safe: the completion notice wakes an idle owner in a new turn.
+If you are otherwise idle, end your turn with a short status; if you truly must keep monitoring, write a script to watch for the state change or poll the status instead of waiting yourself.
+```
+
+##### Later-tier reminder (three waits without a result)
+
+```markdown
+This wait ended with the job still running ({count} waits without a result).
+Repeated waits are not producing a result. The `waiting-well` skill says: "If only a new event would give you more to do, end the turn." Ending your turn is safe: the completion notice wakes an idle owner in a new turn.
+If you are otherwise idle, end your turn with a short status; if you truly must keep monitoring, write a script to watch for the state change or poll the status instead of waiting yourself.
+```
+
+#### Token effect
+
+Zero tokens while disabled or before the first reminder tier. Each reminder is retained history for that agent until compaction; its length follows the configured tier text.
+
+#### KV Cache effect
+
+Append-only when deferred after the call's existing tool result; newly visible content follows the reusable request prefix and does not invalidate existing KV-cache entries.
+
 ## Known Limitations and Deferred Work
 
 <a id="known-limitations-and-deferred-work"></a>
@@ -179,6 +211,8 @@ These limits define when the tools are a poor fit. They are current package cons
 - **A plugin reload drops output read at settlement** — a notice that took the job's read holds it in plugin memory until it is logged or collected by `job_output`, and the registry has already handed that read out, so a reload in between leaves `job_output` with `(no new output)`.
 - **A spent wake budget is not restored by time** — with `maxConsecutiveWakes` set, only user-authored input refills it, so an unattended agent whose budget ran out collects its remaining notices on the next turn something else opens, and nothing in the client shows that a notice is waiting.
 - **A notice pending on an idle owner does not survive that owner's disposal** — the disposal cancel clears the unclaimed inbox, and the log keeps the insert/cancel pair as the record.
+- **Wait reminders assume the host stays alive for completion wakes** — a one-shot host that exits once the agent is idle, such as `dsh --profile headless`, does not keep owned background jobs alive for later wakeups. Leave `waitReminder` disabled in such a profile; enabling it there can tell the model to end its turn before collecting a still-running job.
+- **Wait-reminder counts are process-local** — a plugin reload, process restart, or replaced Agent resets the per-job consecutive wait count to zero; counts are guidance state, not Session history.
 - **Model reads are single-consumer** — independent observers use the registry's non-consuming `readAt` (the Web client's `job.follow`), not these tools.
 - **Unowned jobs have no session fence** — external callers must supply policy or avoid them.
 

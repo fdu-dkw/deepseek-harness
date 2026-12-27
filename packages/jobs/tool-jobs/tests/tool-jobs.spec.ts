@@ -179,6 +179,11 @@ function text(result: { content: { type: string; text?: string }[] }): string {
   return result.content.filter(block => block.type === 'text').map(block => block.text).join('')
 }
 
+function reminderTexts(result: { additionalContexts?: readonly UserMessage[] }): string[] {
+  return (result.additionalContexts ?? []).map(message =>
+    message.content.flatMap(block => block.type === 'text' ? [block.text] : []).join(''))
+}
+
 const tick = () => new Promise<void>(r => setTimeout(r, 0))
 
 /** Start and settle `count` owned jobs one at a time, letting each notice land. */
@@ -573,6 +578,72 @@ describe('job_output', () => {
     // promptly (≤ the 20ms cap), not after ten minutes.
     const result = await call(ctx, 'job_output', { job_id: startedId(ctx, 'bash-1'), wait: true, timeout_ms: 600_000 })
     expect(text(result)).toBe('(no new output)\n[status: running]')
+  })
+
+  it('appends no wait reminder by default', async () => {
+    const { ctx } = await setup({ waitTimeoutMs: 2, maxWaitTimeoutMs: 5 })
+    const owner = await fakeAgent(ctx, 'sess-reminder-disabled')
+    ctx.jobs.start(producer({ owner: owner.id }).spec)
+    const result = await call(ctx, 'job_output', { job_id: startedId(ctx, 'bash-1'), wait: true, timeout_ms: 2 }, owner)
+    expect(result).toMatchObject({ isError: false, value: { job: { status: 'running' } } })
+    expect(reminderTexts(result)).toEqual([])
+  })
+
+  it('escalates wait reminder tiers without counting non-wait reads', async () => {
+    const { ctx } = await setup({
+      waitTimeoutMs: 2,
+      maxWaitTimeoutMs: 5,
+      waitReminder: {
+        enabled: true,
+        tiers: [
+          { after: 1, text: 'first tier: {count}' },
+          { after: 3, text: 'later tier: {count}' },
+        ],
+      },
+    })
+    const owner = await fakeAgent(ctx, 'sess-reminder')
+    const p = producer({ owner: owner.id, label: 'pnpm test' })
+    ctx.jobs.start(p.spec)
+    const id = startedId(ctx, 'bash-1')
+
+    const nonWait = await call(ctx, 'job_output', { job_id: id }, owner)
+    expect(reminderTexts(nonWait)).toEqual([])
+
+    const reminders: string[][] = []
+    for (let index = 0; index < 3; index += 1) {
+      const result = await call(ctx, 'job_output', { job_id: id, wait: true, timeout_ms: 2 }, owner)
+      expect(result).toMatchObject({ isError: false, value: { job: { status: 'running' } } })
+      reminders.push(reminderTexts(result))
+    }
+    expect(reminders).toEqual([['first tier: 1'], ['first tier: 2'], ['later tier: 3']])
+
+    p.settle({ status: 'completed', result: 'done' })
+    await tick()
+    const terminal = await call(ctx, 'job_output', { job_id: id, wait: true, timeout_ms: 2 }, owner)
+    expect(terminal).toMatchObject({ isError: false, value: { job: { status: 'completed' } } })
+    expect(reminderTexts(terminal)).toEqual([])
+  })
+
+  it('rejects empty or non-increasing wait reminder tiers at load', async () => {
+    const ctx = new Context()
+    await ctx.plugin(MemorySessionDataService)
+    await ctx.plugin(SessionProjectionRegistry)
+    await ctx.plugin(SystemPrompt)
+    await ctx.plugin(ToolRuntime)
+    await ctx.plugin(NativeToolRegistry)
+    await ctx.plugin(AgentRegistry)
+    await ctx.plugin(LocalJobRegistry)
+    await expect(ctx.plugin(ToolJobs, { waitReminder: { enabled: true, tiers: [] } }))
+      .rejects.toThrow('waitReminder.tiers must contain at least one tier')
+    await expect(ctx.plugin(ToolJobs, {
+      waitReminder: {
+        enabled: true,
+        tiers: [
+          { after: 2, text: 'first' },
+          { after: 2, text: 'second' },
+        ],
+      },
+    })).rejects.toThrow('increasing positive whole number')
   })
 
   it('rejects an empty or unknown job id as an errored result', async () => {

@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for 2026-12-28-wait-timeout-reminders.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-12-28-wait-timeout-reminders.md
+/agent-note-opt-in-tiered-wait-timeout-reminders:
+  en: 3ed274940a98234f
+  zh: d25a058243a590f1
+/agent-note-opt-in-tiered-wait-timeout-reminders/problem:
+  en: 1b81fca15e442b75
+  zh: 9d46047f8a486679
+/agent-note-opt-in-tiered-wait-timeout-reminders/decision:
+  en: 7279d4406e62889e
+  zh: a0fbb55812e28c11
+/agent-note-opt-in-tiered-wait-timeout-reminders/alternatives-considered:
+  en: 63d4ce1dfaea3982
+  zh: c1c3f84f7bf8fb3b
+/agent-note-opt-in-tiered-wait-timeout-reminders/consequences:
+  en: 1e0d794ff7ea3f1d
+  zh: c78b7867ed8f260a

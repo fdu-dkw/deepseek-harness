@@ -2,9 +2,15 @@
 
 import type { Context } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
-import type { MessageId, ToolCallId } from '@deepseek-ai/dsh-llm'
-import { HarnessError } from '@deepseek-ai/dsh-llm'
+import type { ContextFormed, MessageId, ToolCallId } from '@deepseek-ai/dsh-llm'
+import { createUserMessage, HarnessError } from '@deepseek-ai/dsh-llm'
 import { defineTool } from '@deepseek-ai/dsh-tools'
+
+declare module '@deepseek-ai/dsh-llm/types' {
+  interface MessageSourceMap {
+    'tool-subagent-control': { kind: 'tool-subagent-control' } & ContextFormed
+  }
+}
 
 /** Wait failures retain a stable machine-readable reason through tool execution. */
 class AgentWaitError extends HarnessError {
@@ -12,6 +18,67 @@ class AgentWaitError extends HarnessError {
     super(message, code)
     this.name = 'AgentWaitError'
   }
+}
+
+/** One threshold at which the text appended to a timed-out `wait_agent` call changes. */
+export interface WaitReminderTier {
+  /** Consecutive timed-out waits at which this tier starts; a positive whole number, strictly increasing across tiers. */
+  after: number
+  /** Reminder text appended after the result; `{count}` expands to the current consecutive timed-out wait count. */
+  text: string
+}
+
+/** Tiered reminders for timed-out `wait_agent` calls, disabled unless enabled explicitly. */
+export interface WaitReminderConfig {
+  /** Whether timed-out waits append the active tier's reminder; defaults to false. */
+  enabled?: boolean
+  /** Ascending tiers; omitted uses the shipped tiers at one and three consecutive timed-out waits. */
+  tiers?: WaitReminderTier[]
+}
+
+/** Shipped tiers for `wait_agent`: one gentle reminder, then a firmer one that names the wait count. */
+export const DEFAULT_WAIT_REMINDER_TIERS: WaitReminderTier[] = [
+  {
+    after: 1,
+    text: 'This wait timed out with no new input.\n'
+      + '`tool:subagent` guidance: "When only waiting for their results remains, end your turn instead of sleeping or polling; the next result starts a new turn."\n'
+      + 'If you are otherwise idle, end your turn with a short status; if you truly must keep monitoring, write a script to watch for the state change or poll the status instead of waiting yourself.',
+  },
+  {
+    after: 3,
+    text: 'This wait has now timed out {count} times with no new input.\n'
+      + 'Repeated waits are not producing a result. `tool:subagent` guidance: "When only waiting for their results remains, end your turn instead of sleeping or polling; the next result starts a new turn."\n'
+      + 'If you are otherwise idle, end your turn with a short status; if you truly must keep monitoring, write a script to watch for the state change or poll the status instead of waiting yourself.',
+  },
+]
+
+/**
+ * Validate the configured tiers and return the active policy when enabled.
+ * Misconfiguration fails at plugin load even while the policy is disabled.
+ */
+function resolveWaitReminder(config: WaitReminderConfig | undefined): readonly WaitReminderTier[] | undefined {
+  const tiers = (config?.tiers ?? DEFAULT_WAIT_REMINDER_TIERS).map(tier => ({ ...tier }))
+  if (tiers.length === 0) throw new Error('tool-subagent-control: waitReminder.tiers must contain at least one tier')
+  let previous = 0
+  for (const [index, tier] of tiers.entries()) {
+    if (!Number.isSafeInteger(tier.after) || tier.after <= previous) {
+      throw new Error(`tool-subagent-control: waitReminder.tiers[${index}].after must be an increasing positive whole number`)
+    }
+    if (tier.text.trim().length === 0) {
+      throw new Error(`tool-subagent-control: waitReminder.tiers[${index}].text must be non-empty`)
+    }
+    previous = tier.after
+  }
+  return config?.enabled === true ? tiers : undefined
+}
+
+/** Select the last tier whose threshold is reached and expand its wait count. */
+function renderWaitReminder(tiers: readonly WaitReminderTier[], count: number): string | undefined {
+  let selected: WaitReminderTier | undefined
+  for (const tier of tiers) {
+    if (tier.after <= count) selected = tier
+  }
+  return selected?.text.replaceAll('{count}', String(count))
 }
 
 /** Pending input ids that the latest successful wait of one model tool call reported. */
@@ -80,10 +147,13 @@ function waitForInput(
 /**
  * Register one inbox wait tool and cancel its waits when the plugin unloads.
  * @param ctx - plugin context owning the tool, event listeners, and wait lifetime.
+ * @param config - optional tiered reminders for timed-out waits.
  */
-export function registerWaitAgent(ctx: Context): void {
+export function registerWaitAgent(ctx: Context, config?: WaitReminderConfig): void {
   const lifetime = new AbortController()
   const reported: ReportedInput = new WeakMap()
+  const waitReminder = resolveWaitReminder(config)
+  const waitCounts = new WeakMap<Agent, number>()
   ctx.effect(() => () => {
     lifetime.abort(new AgentWaitError('wait_agent ended because its plugin was unloaded', 'WAIT_UNAVAILABLE'))
   }, 'subagent-control.waits()')
@@ -113,7 +183,23 @@ export function registerWaitAgent(ctx: Context): void {
       if (exec.agent === undefined) {
         throw new AgentWaitError('wait_agent requires a calling agent', 'WAIT_UNAVAILABLE')
       }
-      return await waitForInput(ctx, exec.agent, timeoutMs, exec.signal, lifetime.signal, reported, exec.rootCallId)
+      const result = await waitForInput(ctx, exec.agent, timeoutMs, exec.signal, lifetime.signal, reported, exec.rootCallId)
+      if (waitReminder !== undefined) {
+        if (!result.timedOut) {
+          waitCounts.delete(exec.agent)
+        } else {
+          const count = (waitCounts.get(exec.agent) ?? 0) + 1
+          waitCounts.set(exec.agent, count)
+          const text = renderWaitReminder(waitReminder, count)
+          if (text !== undefined) {
+            exec.deferContext(createUserMessage({
+              content: [{ type: 'text', text }],
+              source: { kind: 'tool-subagent-control', form: 'notice', summary: 'wait_agent wait reminder' },
+            }))
+          }
+        }
+      }
+      return result
     },
   }))
 }

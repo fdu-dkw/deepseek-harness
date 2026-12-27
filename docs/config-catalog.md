@@ -6012,7 +6012,7 @@ export interface Config {
 - `source`: [`packages/jobs/tool-jobs/src/index.ts`](../packages/jobs/tool-jobs/src/index.ts)
 
 ```ts config-catalog
-/** Configures bounded `job_output` waits and completion-notice delivery. */
+/** Configures bounded `job_output` waits, wait reminders, and completion-notice delivery. */
 export interface Config {
   /** Wait duration applied when `job_output` sets `wait` without `timeout_ms` (default 30s). */
   waitTimeoutMs?: number
@@ -6036,6 +6036,8 @@ export interface Config {
    * never inlines.
    */
   inlineOutputBytes?: number
+  /** Tiered reminders appended after waits that return without a terminal result; disabled by default. */
+  waitReminder?: WaitReminderConfig
 }
 
 /**
@@ -6044,6 +6046,25 @@ export interface Config {
  * owner. A busy owner is injected either way.
  */
 export type CompletionDelivery = 'quiet' | 'wakeup'
+
+/** Tiered reminders for `job_output` waits that return without a terminal result. */
+export interface WaitReminderConfig {
+  /** Whether non-terminal wait returns append the active tier's reminder; defaults to false. */
+  enabled?: boolean
+  /** Ascending tiers; omitted uses the shipped tiers at one and three consecutive waits without a result. */
+  tiers?: WaitReminderTier[]
+}
+
+/** One threshold at which the text appended to a timed-out `job_output` wait changes. */
+export interface WaitReminderTier {
+  /**
+   * Consecutive waits that return while the job is still active at which this
+   * tier starts; positive whole number, strictly increasing across tiers.
+   */
+  after: number
+  /** Reminder text appended after the result; `{count}` expands to the current consecutive wait count. */
+  text: string
+}
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-tool-jobs -->
 
@@ -6302,6 +6323,24 @@ export interface PresetSelectionConfig {
 export interface Config {
   /** Register `interrupt_agent`. Defaults to true; false leaves the service API available. */
   interrupt?: boolean
+  /** Tiered reminders appended after timed-out `wait_agent` calls; disabled by default. */
+  waitReminder?: WaitReminderConfig
+}
+
+/** Tiered reminders for timed-out `wait_agent` calls, disabled unless enabled explicitly. */
+export interface WaitReminderConfig {
+  /** Whether timed-out waits append the active tier's reminder; defaults to false. */
+  enabled?: boolean
+  /** Ascending tiers; omitted uses the shipped tiers at one and three consecutive timed-out waits. */
+  tiers?: WaitReminderTier[]
+}
+
+/** One threshold at which the text appended to a timed-out `wait_agent` call changes. */
+export interface WaitReminderTier {
+  /** Consecutive timed-out waits at which this tier starts; a positive whole number, strictly increasing across tiers. */
+  after: number
+  /** Reminder text appended after the result; `{count}` expands to the current consecutive timed-out wait count. */
+  text: string
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-tool-subagent-control -->

@@ -40,7 +40,9 @@ kind: "package-reference"
 - name: '@deepseek-ai/dsh-tool-subagent-control'
 ```
 
-设置 `config.interrupt: false` 可省略 `interrupt_agent`。默认值为 `true`。其余三个工具和 `ctx.subagents.interrupt()` 仍然可用。参见生成的[配置目录](../../../docs/config-catalog.zh.md#deepseek-aidsh-tool-subagent-control)。
+设置 `config.interrupt: false` 可省略 `interrupt_agent`。默认值为 `true`。其余三个工具和 `ctx.subagents.interrupt()` 仍然可用。
+
+设置 `config.waitReminder.enabled: true` 可在 `wait_agent` 超时后附加分级提醒；默认值为 `false`。`waitReminder.tiers` 是 `{ after, text }` 条目的有序数组，`after` 为递增的正整数，`{count}` 展开为连续超时等待次数。空的 tier 列表、非递增的阈值和空文本即使在提醒禁用时也会在加载时失败。参见生成的[配置目录](../../../docs/config-catalog.zh.md#deepseek-aidsh-tool-subagent-control)。
 
 ### send_message
 
@@ -123,6 +125,36 @@ kind: "package-reference"
 
 前缀保持稳定；schema 不会在运行时改变，父级与其可继续子级（包括 fork 子级）收到相同的定义。
 
+### 等待提醒通知
+
+#### 模型看到什么
+
+启用 `waitReminder.enabled: true` 后，每次超时的 `wait_agent` 调用会在 `{ "timedOut": true }` 结果之后附加当前 tier 的文本作为通知。计数按调用 Agent 分别维护；返回待处理输入的等待会重置计数，全新的 Agent 从零开始。当前 tier 是 `after` 阈值已达到的最后一项，`{count}` 展开为当前连续超时等待次数。该策略默认禁用。随附 tier 的文本为：
+
+##### 第一档提醒（一次超时等待）
+
+```markdown
+This wait timed out with no new input.
+`tool:subagent` guidance: "When only waiting for their results remains, end your turn instead of sleeping or polling; the next result starts a new turn."
+If you are otherwise idle, end your turn with a short status; if you truly must keep monitoring, write a script to watch for the state change or poll the status instead of waiting yourself.
+```
+
+##### 后续档提醒（三次超时等待）
+
+```markdown
+This wait has now timed out {count} times with no new input.
+Repeated waits are not producing a result. `tool:subagent` guidance: "When only waiting for their results remains, end your turn instead of sleeping or polling; the next result starts a new turn."
+If you are otherwise idle, end your turn with a short status; if you truly must keep monitoring, write a script to watch for the state change or poll the status instead of waiting yourself.
+```
+
+#### Token 影响
+
+禁用时、成功等待后或首个提醒 tier 触发前为零 token。每条提醒在压缩前保留在该 agent 的历史中，长度随配置的 tier 文本变化。
+
+#### KV Cache 影响
+
+通过 deferContext 追加在本次调用的既有工具结果之后，仅追加；新可见内容位于可复用请求前缀之后，不会使现有 KV Cache 条目失效。
+
 ### 身份与通信上下文
 
 #### 模型看到什么
@@ -203,6 +235,7 @@ Use list_agents({}) to find your collaborator agents and their names.
 - **列表是快照，而非投递承诺**——它可能与发布、dispose（资源释放）或后续消息发生竞态，另一个进程也可能激活当前进程报告为 `inactive` 的子级；跨进程准确性需要共享租约。`interrupt_agent` 自己执行权威的在线 lineage 检查，因此过期的发现结果不会授予权限。
 - **编辑已报告的输入不会结束等待**——替换待处理消息会保留其 id，因此在同一次模型工具调用中，已报告过该消息的等待会继续挂起；编辑后的内容仍会在下一步送达模型。
 - **没有分页或删除**——系统返回完整且稳定排序的集合；只要子级会话仍在持久化存储中，它就会继续出现在列表中，服务级上限或删除操作留待后续产品决策。
+- **等待提醒计数是进程本地的**——插件重新加载、进程重启或 Agent 被替换都会把连续超时等待次数重置为零；计数只是引导状态，不是 Session 历史。
 
 <a id="dev-note"></a>
 ### 开发备注

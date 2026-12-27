@@ -40,7 +40,9 @@ With the required services available, load the subagent service, a backend, the 
 - name: '@deepseek-ai/dsh-tool-subagent-control'
 ```
 
-Set `config.interrupt: false` to omit `interrupt_agent`. The default is `true`. The other three tools and `ctx.subagents.interrupt()` remain available. See the generated [configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-tool-subagent-control).
+Set `config.interrupt: false` to omit `interrupt_agent`. The default is `true`. The other three tools and `ctx.subagents.interrupt()` remain available.
+
+Set `config.waitReminder.enabled: true` to append tiered reminders after timed-out `wait_agent` calls; the default is `false`. `waitReminder.tiers` is an ordered array of `{ after, text }` entries where `after` is an increasing positive whole number and `{count}` expands to the consecutive timed-out wait count. Empty tiers, non-increasing thresholds, and empty text fail at load even while reminders are disabled. See the generated [configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-tool-subagent-control).
 
 ### send_message
 
@@ -123,6 +125,36 @@ Fixed schema cost per request, independent of the number or descriptions of chil
 
 Prefix-stable; the schemas do not change at runtime, and a parent and its continuable children, including fork children, receive identical definitions.
 
+### Wait-reminder notice
+
+#### What the model sees
+
+With `waitReminder.enabled: true`, each timed-out `wait_agent` call attaches the active tier's text as a notice after the `{ "timedOut": true }` result. Counts are kept per calling Agent; a wait that returns pending input resets the count, and a fresh Agent starts at zero. The active tier is the last entry whose `after` threshold is reached, and `{count}` expands to the current consecutive timed-out wait count. The policy is disabled by default. The shipped tiers read:
+
+##### First-tier reminder (one timed-out wait)
+
+```markdown
+This wait timed out with no new input.
+`tool:subagent` guidance: "When only waiting for their results remains, end your turn instead of sleeping or polling; the next result starts a new turn."
+If you are otherwise idle, end your turn with a short status; if you truly must keep monitoring, write a script to watch for the state change or poll the status instead of waiting yourself.
+```
+
+##### Later-tier reminder (three timed-out waits)
+
+```markdown
+This wait has now timed out {count} times with no new input.
+Repeated waits are not producing a result. `tool:subagent` guidance: "When only waiting for their results remains, end your turn instead of sleeping or polling; the next result starts a new turn."
+If you are otherwise idle, end your turn with a short status; if you truly must keep monitoring, write a script to watch for the state change or poll the status instead of waiting yourself.
+```
+
+#### Token effect
+
+Zero tokens while disabled, after a successful wait, or before the first reminder tier. Each reminder is retained history for that agent until compaction; its length follows the configured tier text.
+
+#### KV Cache effect
+
+Append-only when deferred after the call's existing tool result; newly visible content follows the reusable request prefix and does not invalidate existing KV-cache entries.
+
 ### Identity and communication context
 
 #### What the model sees
@@ -203,6 +235,7 @@ These limits define what the control tools cannot observe or steer; they are cur
 - **Listing is a snapshot, not a delivery promise** — it may race publication, disposal, or a later message, and another process may activate a child this process reports as `inactive`; cross-process accuracy requires a shared lease. `interrupt_agent` performs the authoritative live-lineage check itself, so discovery staleness cannot grant authority.
 - **Edits to reported input do not end a wait** — replacing a pending message keeps its id, so within the same model tool call a wait that already reported it stays pending; the edited content still reaches the model at the next step.
 - **No pagination or deletion** — the complete stably ordered set is returned, and persisted children remain listed for as long as their sessions remain in persistence; a service-level bound or delete operation is a later product decision.
+- **Wait-reminder counts are process-local** — a plugin reload, process restart, or replaced Agent resets the consecutive timed-out wait count to zero; counts are guidance state, not Session history.
 
 <a id="dev-note"></a>
 ### Dev Note

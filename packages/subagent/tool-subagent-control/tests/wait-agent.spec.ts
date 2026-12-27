@@ -7,6 +7,7 @@ import { mountAgentLoopTestDependencies, mountAgentLoopTestHarness } from '@deep
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { ToolCallId } from '@deepseek-ai/dsh-llm/types'
 import { createUserMessage, HarnessError } from '@deepseek-ai/dsh-llm'
+import type { UserMessage } from '@deepseek-ai/dsh-llm'
 import { scopeTarget } from '@deepseek-ai/dsh-scope'
 import type { SessionId } from '@deepseek-ai/dsh-session'
 import SubagentRuntime from '@deepseek-ai/dsh-subagent'
@@ -21,13 +22,13 @@ afterEach(async () => {
   for (const ctx of contexts.splice(0).reverse()) await ctx.fiber.dispose()
 })
 
-async function setup() {
+async function setup(config: control.Config = {}) {
   const ctx = new Context()
   contexts.push(ctx)
   await mountAgentLoopTestDependencies(ctx, { workingDirectory: true, systemPrompt: { includeRuntimeContext: false } })
   const harness = await mountAgentLoopTestHarness(ctx)
   await ctx.plugin(SubagentRuntime)
-  const fiber = await ctx.plugin(control)
+  const fiber = await ctx.plugin(control, config)
   const handle = await ctx.agents.create({ sessionId: brandString<SessionId>('waiting') })
   const other = await harness.create(brandString<SessionId>('other'))
   return { ctx, harness, fiber, handle, agent: handle.agent, other }
@@ -35,6 +36,11 @@ async function setup() {
 
 function input(text = 'new input') {
   return createUserMessage({ content: [{ type: 'text', text }], source: { kind: 'user' } })
+}
+
+function reminderTexts(result: { additionalContexts?: readonly UserMessage[] }): string[] {
+  return (result.additionalContexts ?? []).map(message =>
+    message.content.flatMap(block => block.type === 'text' ? [block.text] : []).join(''))
 }
 
 /** Observe body admission through the real execution waterfall before triggering competing events. */
@@ -79,6 +85,82 @@ describe('wait_agent', () => {
     await vi.advanceTimersByTimeAsync(10_000)
     expect(await later.result).toMatchObject({ isError: false, value: { timedOut: true } })
     expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('appends no wait reminder by default', async () => {
+    vi.useFakeTimers()
+    const { ctx, agent } = await setup()
+    const wait = await startWait(ctx, agent, { timeout_ms: 10_000 })
+    await vi.advanceTimersByTimeAsync(10_000)
+    const result = await wait.result
+    expect(result).toMatchObject({ isError: false, value: { timedOut: true } })
+    expect(reminderTexts(result)).toEqual([])
+  })
+
+  it('escalates reminder tiers by consecutive timed-out waits', async () => {
+    vi.useFakeTimers()
+    const { ctx, agent } = await setup({
+      waitReminder: {
+        enabled: true,
+        tiers: [
+          { after: 1, text: 'first tier: {count}' },
+          { after: 3, text: 'later tier: {count}' },
+        ],
+      },
+    })
+    const reminders: string[][] = []
+    for (let index = 0; index < 3; index += 1) {
+      const wait = await startWait(ctx, agent, { timeout_ms: 10_000 }, undefined, `wait-${index}`)
+      await vi.advanceTimersByTimeAsync(10_000)
+      const result = await wait.result
+      expect(result).toMatchObject({ isError: false, value: { timedOut: true } })
+      reminders.push(reminderTexts(result))
+    }
+    expect(reminders).toEqual([['first tier: 1'], ['first tier: 2'], ['later tier: 3']])
+  })
+
+  it('resets the consecutive wait count when a wait returns input', async () => {
+    vi.useFakeTimers()
+    const { ctx, agent, harness } = await setup({
+      waitReminder: {
+        enabled: true,
+        tiers: [
+          { after: 1, text: 'first tier: {count}' },
+          { after: 2, text: 'later tier: {count}' },
+        ],
+      },
+    })
+    const first = await startWait(ctx, agent, { timeout_ms: 10_000 }, undefined, 'first')
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(reminderTexts(await first.result)).toEqual(['first tier: 1'])
+
+    agent.inject(input('result'))
+    const gotInput = await startWait(ctx, agent, {}, undefined, 'got-input')
+    const gotInputResult = await gotInput.result
+    expect(gotInputResult).toMatchObject({ isError: false, value: { timedOut: false } })
+    expect(reminderTexts(gotInputResult)).toEqual([])
+    harness.claim(agent, 'next-step', 1)
+
+    const again = await startWait(ctx, agent, { timeout_ms: 10_000 }, undefined, 'again')
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(reminderTexts(await again.result)).toEqual(['first tier: 1'])
+  })
+
+  it('rejects reminder tiers that do not increase', async () => {
+    const ctx = new Context()
+    contexts.push(ctx)
+    await mountAgentLoopTestDependencies(ctx, { workingDirectory: true, systemPrompt: { includeRuntimeContext: false } })
+    await mountAgentLoopTestHarness(ctx)
+    await ctx.plugin(SubagentRuntime)
+    await expect(ctx.plugin(control, {
+      waitReminder: {
+        enabled: true,
+        tiers: [
+          { after: 2, text: 'first' },
+          { after: 2, text: 'second' },
+        ],
+      },
+    })).rejects.toThrow('increasing positive whole number')
   })
 
   it('returns for reported pending input to a different model tool call', async () => {

@@ -35,7 +35,44 @@ export const inject = ['tools', 'jobs', 'systemPrompt']
  */
 export type CompletionDelivery = 'quiet' | 'wakeup'
 
-/** Configures bounded `job_output` waits and completion-notice delivery. */
+/** One threshold at which the text appended to a timed-out `job_output` wait changes. */
+export interface WaitReminderTier {
+  /**
+   * Consecutive waits that return while the job is still active at which this
+   * tier starts; positive whole number, strictly increasing across tiers.
+   */
+  after: number
+  /** Reminder text appended after the result; `{count}` expands to the current consecutive wait count. */
+  text: string
+}
+
+/** Tiered reminders for `job_output` waits that return without a terminal result. */
+export interface WaitReminderConfig {
+  /** Whether non-terminal wait returns append the active tier's reminder; defaults to false. */
+  enabled?: boolean
+  /** Ascending tiers; omitted uses the shipped tiers at one and three consecutive waits without a result. */
+  tiers?: WaitReminderTier[]
+}
+
+/** Shipped tiers for `job_output`: one gentle reminder, then a firmer one that names the wait count. */
+const DEFAULT_WAIT_REMINDER_TIERS: WaitReminderTier[] = [
+  {
+    after: 1,
+    text: 'This wait ended with the job still running.\n'
+      + 'The `waiting-well` skill says: "If only a new event would give you more to do, end the turn." '
+      + 'Ending your turn is safe: the completion notice wakes an idle owner in a new turn.\n'
+      + 'If you are otherwise idle, end your turn with a short status; if you truly must keep monitoring, write a script to watch for the state change or poll the status instead of waiting yourself.',
+  },
+  {
+    after: 3,
+    text: 'This wait ended with the job still running ({count} waits without a result).\n'
+      + 'Repeated waits are not producing a result. The `waiting-well` skill says: "If only a new event would give you more to do, end the turn." '
+      + 'Ending your turn is safe: the completion notice wakes an idle owner in a new turn.\n'
+      + 'If you are otherwise idle, end your turn with a short status; if you truly must keep monitoring, write a script to watch for the state change or poll the status instead of waiting yourself.',
+  },
+]
+
+/** Configures bounded `job_output` waits, wait reminders, and completion-notice delivery. */
 export interface Config {
   /** Wait duration applied when `job_output` sets `wait` without `timeout_ms` (default 30s). */
   waitTimeoutMs?: number
@@ -59,6 +96,8 @@ export interface Config {
    * never inlines.
    */
   inlineOutputBytes?: number
+  /** Tiered reminders appended after waits that return without a terminal result; disabled by default. */
+  waitReminder?: WaitReminderConfig
 }
 
 export const Config: z<Config> = z.object({
@@ -67,7 +106,43 @@ export const Config: z<Config> = z.object({
   completionDelivery: z.union(['quiet', 'wakeup'] as const).default('wakeup'),
   maxConsecutiveWakes: z.number().min(1),
   inlineOutputBytes: z.natural().default(2048),
+  waitReminder: z.object({
+    enabled: z.boolean().default(false),
+    tiers: z.array(z.object({
+      after: z.number().step(1).min(1).max(Number.MAX_SAFE_INTEGER),
+      text: z.string().min(1),
+    })).default(DEFAULT_WAIT_REMINDER_TIERS.map(tier => ({ ...tier }))),
+  }).default({}),
 })
+
+/**
+ * Validate the configured reminder tiers and return the active policy when
+ * enabled. Misconfiguration fails at plugin load even while the policy is disabled.
+ */
+function resolveWaitReminder(config: WaitReminderConfig | undefined): readonly WaitReminderTier[] | undefined {
+  const tiers = (config?.tiers ?? DEFAULT_WAIT_REMINDER_TIERS).map(tier => ({ ...tier }))
+  if (tiers.length === 0) throw new Error('tool-jobs: waitReminder.tiers must contain at least one tier')
+  let previous = 0
+  for (const [index, tier] of tiers.entries()) {
+    if (!Number.isSafeInteger(tier.after) || tier.after <= previous) {
+      throw new Error(`tool-jobs: waitReminder.tiers[${index}].after must be an increasing positive whole number`)
+    }
+    if (tier.text.trim().length === 0) {
+      throw new Error(`tool-jobs: waitReminder.tiers[${index}].text must be non-empty`)
+    }
+    previous = tier.after
+  }
+  return config?.enabled === true ? tiers : undefined
+}
+
+/** Select the last tier whose threshold is reached and expand its wait count. */
+function renderWaitReminder(tiers: readonly WaitReminderTier[], count: number): string | undefined {
+  let selected: WaitReminderTier | undefined
+  for (const tier of tiers) {
+    if (tier.after <= count) selected = tier
+  }
+  return selected?.text.replaceAll('{count}', String(count))
+}
 
 /** Shared schema for job-control outputs. */
 const PUBLIC_JOB_SCHEMA = {
@@ -239,6 +314,31 @@ export function apply(ctx: Context, config: Config): void {
   const delivery = config.completionDelivery ?? 'wakeup'
   const wakeBudget = config.maxConsecutiveWakes
   const inlineBytes = config.inlineOutputBytes ?? 2048
+  const waitReminder = resolveWaitReminder(config.waitReminder)
+
+  // Consecutive waits that returned without a terminal result, per owner and job.
+  const waitCounts = new WeakMap<Agent, Map<JobId, number>>()
+  /**
+   * Track one `job_output` result for the reminder policy. A terminal result
+   * clears the job's count; a wait that returns while the job is active counts
+   * as one wait without a result. Non-wait reads do not count.
+   */
+  function observeJobWait(agent: Agent, id: JobId, waited: boolean, status: PublicJobSnapshot['status']): string | undefined {
+    if (waitReminder === undefined) return undefined
+    if (status === 'completed' || status === 'killed' || status === 'failed') {
+      waitCounts.get(agent)?.delete(id)
+      return undefined
+    }
+    if (!waited) return undefined
+    let counts = waitCounts.get(agent)
+    if (counts === undefined) {
+      counts = new Map()
+      waitCounts.set(agent, counts)
+    }
+    const count = (counts.get(id) ?? 0) + 1
+    counts.set(id, count)
+    return renderWaitReminder(waitReminder, count)
+  }
 
   // Turns this plugin opened on each owner since that owner last consumed
   // human input. Keyed by the exact Agent, so a same-session replacement
@@ -519,6 +619,15 @@ export function apply(ctx: Context, config: Config): void {
         // why a running job came back early beside its unchanged progress line.
         if (releasedBy !== undefined && (body.job.status === 'running' || body.job.status === 'stopping')) {
           body.job.detail = body.job.detail === undefined ? releasedBy : `${body.job.detail}; ${releasedBy}`
+        }
+        const reminder = exec.agent === undefined
+          ? undefined
+          : observeJobWait(exec.agent, id, args.wait === true, body.job.status)
+        if (reminder !== undefined) {
+          exec.deferContext(createUserMessage({
+            content: [{ type: 'text', text: reminder }],
+            source: { kind: 'tool-jobs', form: 'notice', summary: 'job_output wait reminder' },
+          }))
         }
         return body
       } finally {

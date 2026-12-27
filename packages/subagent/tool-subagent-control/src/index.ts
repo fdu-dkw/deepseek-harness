@@ -16,7 +16,10 @@ import { ROOT_AGENT_NAME } from '@deepseek-ai/dsh-subagent'
 import type {} from '@deepseek-ai/dsh-system-prompt'
 import type {} from '@deepseek-ai/dsh-agent-team'
 import { registerListAgents } from './list-agents.ts'
-import { registerWaitAgent } from './wait-agent.ts'
+import { DEFAULT_WAIT_REMINDER_TIERS, registerWaitAgent } from './wait-agent.ts'
+import type { WaitReminderConfig } from './wait-agent.ts'
+
+export type { WaitReminderConfig, WaitReminderTier } from './wait-agent.ts'
 
 export const name = 'tool-subagent-control'
 export const inject = ['tools', 'subagents', 'agents', 'systemPrompt']
@@ -25,11 +28,20 @@ export const inject = ['tools', 'subagents', 'agents', 'systemPrompt']
 export interface Config {
   /** Register `interrupt_agent`. Defaults to true; false leaves the service API available. */
   interrupt?: boolean
+  /** Tiered reminders appended after timed-out `wait_agent` calls; disabled by default. */
+  waitReminder?: WaitReminderConfig
 }
 
-/** Loader schema for optional subagent control tools. */
+/** Loader schema for subagent control tools and their optional wait reminders. */
 export const Config: z<Config> = z.object({
   interrupt: z.boolean().default(true),
+  waitReminder: z.object({
+    enabled: z.boolean().default(false),
+    tiers: z.array(z.object({
+      after: z.number().step(1).min(1).max(Number.MAX_SAFE_INTEGER),
+      text: z.string().min(1),
+    })).default(DEFAULT_WAIT_REMINDER_TIERS.map(tier => ({ ...tier }))),
+  }).default({}),
 })
 
 /**
@@ -40,7 +52,7 @@ export const Config: z<Config> = z.object({
 export function apply(ctx: Context, config: Config = {}): void {
   const interrupt = config.interrupt !== false
   registerListAgents(ctx)
-  registerWaitAgent(ctx)
+  registerWaitAgent(ctx, config.waitReminder)
   const sendMessage = defineTool({
     name: 'send_message',
     host: 'independent',

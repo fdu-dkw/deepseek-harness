@@ -24,8 +24,8 @@
   en: 99577924f3d65112
   zh: 521dac5540f9c1b7
 /deepseek-ai-dsh-tool-jobs/use-this-package/minimal-configuration:
-  en: da2fb742af042b52
-  zh: 4afa3918b44b00b9
+  en: 82f2d33f1667358f
+  zh: e7071b639d5de0a9
 /deepseek-ai-dsh-tool-jobs/use-this-package/what-can-go-wrong:
   en: 177f79c7c446a5e1
   zh: 3e9c1852f8046763
@@ -89,9 +89,27 @@
 /deepseek-ai-dsh-tool-jobs/model-experience/results-and-notices/kv-cache-effect:
   en: 2fbf2175168e8244
   zh: f681f89596f500f5
+/deepseek-ai-dsh-tool-jobs/model-experience/wait-reminders:
+  en: f25b763f0bee8af9
+  zh: 33555050aaef9a6c
+/deepseek-ai-dsh-tool-jobs/model-experience/wait-reminders/what-the-model-sees:
+  en: 97157a98c9c35b1c
+  zh: 1ecff07c30022c7b
+/deepseek-ai-dsh-tool-jobs/model-experience/wait-reminders/what-the-model-sees/first-tier-reminder-one-wait-without-a-result:
+  en: e499a03ad17a88e7
+  zh: 60535a416a61ad98
+/deepseek-ai-dsh-tool-jobs/model-experience/wait-reminders/what-the-model-sees/later-tier-reminder-three-waits-without-a-result:
+  en: f104158733383703
+  zh: 07b986f38d42c3d5
+/deepseek-ai-dsh-tool-jobs/model-experience/wait-reminders/token-effect:
+  en: 37ea50609269ac96
+  zh: 2c7cef3513c65251
+/deepseek-ai-dsh-tool-jobs/model-experience/wait-reminders/kv-cache-effect:
+  en: 88069b5c82073220
+  zh: 880140bb1bae596c
 /deepseek-ai-dsh-tool-jobs/known-limitations-and-deferred-work:
-  en: eec6635d3d95b2ec
-  zh: f61f11ea8d405509
+  en: 80c3327f15ecebee
+  zh: 8e3aa21ea74925d1
 /deepseek-ai-dsh-tool-jobs/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98
