@@ -1,6 +1,11 @@
 > [!NOTE]
-> **Fork note — wait timeout reminders proposal.** This fork carries an opt-in, tiered reminder after fruitless waits in the official `job_output(wait: true)` and `wait_agent` primitives: branch [`feat/wait-timeout-reminders`](../../tree/feat/wait-timeout-reminders), commit `ef02e42e`.
-> 这个 fork 的由来、试过的方案和最终取舍见 **[WAIT-TIMEOUT-REMINDERS.md](WAIT-TIMEOUT-REMINDERS.md)**（中文长文）。上游目前关闭了外部 PR 和 Issue，讨论入口见官方 [Discussion #16738](https://github.com/deepseek-ai/deepseek-harness/discussions/16738)。
+> **Wait timeout reminders — opt-in, advisory, and ready to try.** This fork appends a short tiered reminder after fruitless waits in the official `job_output(wait: true)` and `wait_agent` primitives. It does not block, shorten, or replace waiting; it is disabled by default.
+> 等待超时后的分级提醒：默认关闭，只提醒、不拦截，现已可下载试用。
+>
+> - **Try it / 下载试用:** [TRY.md](TRY.md) — prebuilt Windows Desktop installer for `0.4.0-rc.1` plus source-run steps. Direct download: [dsh-wait-reminders-desktop-0.4.0-rc.1.zip](release/dsh-wait-reminders-desktop-0.4.0-rc.1.zip) (`SHA-256 3633116afc3da70cd75bfd112f64ecd74c298dc84d2b0c816672e02f3b025a07`).
+> - **Read the story / 由来:** [WAIT-TIMEOUT-REMINDERS.md](WAIT-TIMEOUT-REMINDERS.md) — from immutable facts and set algebra to a small on-the-spot reminder.
+> - **Source branch:** [`feat/wait-timeout-reminders`](../../tree/feat/wait-timeout-reminders) (`ef02e42e`)
+> - **Discussion:** [deepseek-ai/deepseek-harness #16738](https://github.com/deepseek-ai/deepseek-harness/discussions/16738)
 
 # DeepSeek Harness
 
