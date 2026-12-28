@@ -1,6 +1,9 @@
 # 等待失败之后：从不可变事实到一句就地的提醒
 
-> 实现分支：`feat/wait-timeout-reminders`（`ef02e42e`）。想直接下载或试用，看 [TRY.md](TRY.md)；这里记录的是它为什么最后只剩下这么小的一个改动。
+> [!WARNING]
+> **已撤回 / Withdrawn.** 这个 fork 的等待提醒实验不再请求上游合并，也不再维护；默认分支中的 Desktop 安装包和校验文件已删除，请不要安装或部署。本页与源码仅作为设计记录保留。
+>
+> 实现分支：`feat/wait-timeout-reminders`（`ef02e42e`）；讨论见 [Discussion #16738](https://github.com/deepseek-ai/deepseek-harness/discussions/16738)。
 
 ## 结论
 
@@ -56,7 +59,7 @@
 ## 这个 fork 里有什么
 
 - 源码实现、测试、中英文 README、配置目录和 Agent Note 在分支 `feat/wait-timeout-reminders`（`ef02e42e`）。
-- 面向使用者的下载、安装、验证与回滚步骤在 [TRY.md](TRY.md)；其中包括预构建的 Desktop 补丁包和从源码启动 Web/Desktop 的方法。
+- 撤回前的下载、安装、验证与回滚步骤在 [TRY.md](TRY.md)；其中的预构建 Desktop 补丁包已从默认分支移除，该页仅保留为历史记录。
 - Desktop 安装脚本只改两个官方插件的构建产物和当前 preset 的配置，保留原始 `app.asar` 备份，并校验完整性、支持恢复。它针对已测试的 `0.4.0-rc.1` 版本，不假装能跨任意版本盲打。
 
 上游目前关闭了外部 PR 和 Issue，所以这里留下记录，并在官方 Discussions 讨论：[Discussion #16738](https://github.com/deepseek-ai/deepseek-harness/discussions/16738)。

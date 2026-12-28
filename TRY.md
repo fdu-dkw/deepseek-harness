@@ -1,4 +1,7 @@
-# 试用 Wait-Timeout Reminders
+# 已撤回：Wait-Timeout Reminders（仅保留历史记录）
+
+> [!WARNING]
+> **本文档已撤回，请勿安装、部署或按以下步骤操作。** 该功能从未合并上游，也不再维护；默认分支中的 Desktop 安装包与校验文件已经删除。下面的下载链接已失效，内容仅作为撤回前的历史说明保留。源码与讨论见 `feat/wait-timeout-reminders` 和 [Discussion #16738](https://github.com/deepseek-ai/deepseek-harness/discussions/16738)。
 
 **一句话**：给 `job_output(wait: true)` 和 `wait_agent` 增加默认关闭、按 profile/preset 开启的分级“无果等待”提醒——第 1 次无果等待给出温和提醒，第 3 次给出更明确的提醒；它只是追加到工具结果上下文中的 advisory 文本，不终止等待、不改变超时/返回语义，也不会自动改你的配置。
 

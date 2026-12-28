@@ -1,11 +1,6 @@
-> [!NOTE]
-> **Wait timeout reminders — opt-in, advisory, and ready to try.** This fork appends a short tiered reminder after fruitless waits in the official `job_output(wait: true)` and `wait_agent` primitives. It does not block, shorten, or replace waiting; it is disabled by default.
-> 等待超时后的分级提醒：默认关闭，只提醒、不拦截，现已可下载试用。
->
-> - **Try it / 下载试用:** [TRY.md](TRY.md) — prebuilt Windows Desktop installer for `0.4.0-rc.1` plus source-run steps. Direct download: [dsh-wait-reminders-desktop-0.4.0-rc.1.zip](release/dsh-wait-reminders-desktop-0.4.0-rc.1.zip) (`SHA-256 3633116afc3da70cd75bfd112f64ecd74c298dc84d2b0c816672e02f3b025a07`).
-> - **Read the story / 由来:** [WAIT-TIMEOUT-REMINDERS.md](WAIT-TIMEOUT-REMINDERS.md) — from immutable facts and set algebra to a small on-the-spot reminder.
-> - **Source branch:** [`feat/wait-timeout-reminders`](../../tree/feat/wait-timeout-reminders) (`ef02e42e`)
-> - **Discussion:** [deepseek-ai/deepseek-harness #16738](https://github.com/deepseek-ai/deepseek-harness/discussions/16738)
+> [!WARNING]
+> **Withdrawn / 已撤回.** This fork was an experiment in opt-in wait-timeout reminders. It was never merged upstream, is no longer maintained, and should not be installed or used. The prebuilt Desktop package has been removed from the default branch. The discussion is [#16738](https://github.com/deepseek-ai/deepseek-harness/discussions/16738); code and history remain on `feat/wait-timeout-reminders` for reference only.
+> 这个 fork 的等待提醒实验已经撤回：不再请求上游合并，也不再维护，请不要安装或使用。默认分支中的 Desktop 安装包已删除；讨论记录见 [#16738](https://github.com/deepseek-ai/deepseek-harness/discussions/16738)，代码与历史仅保留在 `feat/wait-timeout-reminders` 分支供追溯。
 
 # DeepSeek Harness
 

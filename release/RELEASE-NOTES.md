@@ -1,6 +1,9 @@
-# Draft release notes — Wait-timeout reminders for Desktop 0.4.0-rc.1
+# 已撤回：Draft release notes — Wait-timeout reminders for Desktop 0.4.0-rc.1
 
-> 状态：**草稿，尚未上传 GitHub Release**。可先用仓库内 zip + `TRY.md` 试用；如果要创建正式 Release，建议标签 `dsh-wait-reminders-0.4.0-rc.1`（或 `v0.4.0-rc.1-wait-reminders.1`，避免与上游标签混淆），标题使用 “Wait-timeout reminders for Desktop 0.4.0-rc.1 (Windows x64)”。
+> [!WARNING]
+> **已撤回 / Withdrawn.** 这个 fork 的等待提醒实验不再请求上游合并，也不再维护。默认分支中的 Desktop 安装包 zip 和校验文件已经删除，下面的下载与安装说明均已失效，请勿使用；本文仅保留为发布说明历史。
+>
+> 原状态：草稿，尚未上传 GitHub Release。
 
 ## 下载
 

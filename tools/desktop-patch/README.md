@@ -1,4 +1,7 @@
-# Desktop wait-timeout reminders patcher (Windows x64, 0.4.0-rc.1)
+# 已撤回：Desktop wait-timeout reminders patcher (Windows x64, 0.4.0-rc.1)
+
+> [!WARNING]
+> **已撤回，请勿安装或部署。** 这个工具属于已撤回的等待提醒实验；默认分支中的预构建安装包已经删除，仓库已归档，仅保留源码与记录供追溯。下面为撤回前的原始说明。
 
 这是一个**无需全局 Node、无需 `npm install`、只用 Node 内置模块**的桌面安装/校验/回滚工具包，用于把 fork `fdu-dkw/deepseek-harness` 的 `feat/wait-timeout-reminders` 功能装进官方 **DeepSeek Harness Desktop 0.4.0-rc.1（Windows x64）** 的 `app.asar`。功能本身仍是默认关闭的 `waitReminder`，本工具只在 `cordis`、`standard`、`ptc` 三个预设中为 `tool-jobs` 和 `tool-subagent-control` 打开它。
 
