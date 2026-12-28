@@ -320,12 +320,19 @@ export function apply(ctx: Context, config: Config): void {
   const waitCounts = new WeakMap<Agent, Map<JobId, number>>()
   /**
    * Track one `job_output` result for the reminder policy. A terminal result
-   * clears the job's count; a wait that returns while the job is active counts
-   * as one wait without a result. Non-wait reads do not count.
+   * or a wait released early by user-authored input clears the job's count; a
+   * wait that returns while the job is active counts as one wait without a
+   * result. Non-wait reads do not count.
    */
-  function observeJobWait(agent: Agent, id: JobId, waited: boolean, status: PublicJobSnapshot['status']): string | undefined {
+  function observeJobWait(
+    agent: Agent,
+    id: JobId,
+    waited: boolean,
+    status: PublicJobSnapshot['status'],
+    releasedByUserInput: boolean,
+  ): string | undefined {
     if (waitReminder === undefined) return undefined
-    if (status === 'completed' || status === 'killed' || status === 'failed') {
+    if (releasedByUserInput || status === 'completed' || status === 'killed' || status === 'failed') {
       waitCounts.get(agent)?.delete(id)
       return undefined
     }
@@ -622,7 +629,7 @@ export function apply(ctx: Context, config: Config): void {
         }
         const reminder = exec.agent === undefined
           ? undefined
-          : observeJobWait(exec.agent, id, args.wait === true, body.job.status)
+          : observeJobWait(exec.agent, id, args.wait === true, body.job.status, releasedBy === 'user steered')
         if (reminder !== undefined) {
           exec.deferContext(createUserMessage({
             content: [{ type: 'text', text: reminder }],

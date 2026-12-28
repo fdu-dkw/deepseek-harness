@@ -45,7 +45,7 @@ kind: "package-reference"
 
 ### 最小配置
 
-不带配置加载插件是常用路径；`waitTimeoutMs` 高于 `maxWaitTimeoutMs` 时会在加载时失败。设置 `waitReminder.enabled: true` 会为任务仍处于活动状态时返回的 `job_output` 等待附上分级提醒；空的 tier 列表、非递增的 `after` 值和空的 tier 文本即使在策略禁用时也会在加载时失败。
+不带配置加载插件是常用路径；`waitTimeoutMs` 高于 `maxWaitTimeoutMs` 时会在加载时失败。设置 `waitReminder.enabled: true` 会在 `job_output` 等待超时且任务仍处于活动状态时返回后附上分级提醒；空的 tier 列表、非递增的 `after` 值和空的 tier 文本即使在策略禁用时也会在加载时失败。
 
 ```yaml
 - name: '@deepseek-ai/dsh-tool-jobs'
@@ -58,7 +58,7 @@ kind: "package-reference"
 | `completionDelivery` | `wakeup` | `wakeup` 为空闲所有者开启一轮；`quiet` 让通知继续待领 |
 | `maxConsecutiveWakes` | 未设置 | 一个所有者可由唤醒开启的轮数，超出后通知降级为注入；未设置即不封顶 |
 | `inlineOutputBytes` | `2048` | 内联携带任务输出和最终结果的完整通知的最大长度；`0` 表示从不内联 |
-| `waitReminder.enabled` | `false` | 在 `job_output` 等待于任务仍活动时返回后，附上当前 tier 的提醒 |
+| `waitReminder.enabled` | `false` | 在 `job_output` 等待超时且任务仍活动时返回后，附上当前 tier 的提醒 |
 | `waitReminder.tiers` | 1 次和 3 次无果等待两个 tier | 有序的 `{ after, text }` 条目；`after` 是递增的正整数，`{count}` 展开为连续无果等待次数 |
 
 生成的[配置目录](../../../docs/config-catalog.zh.md#deepseek-aidsh-tool-jobs)是每个受支持字段及其 JSDoc 的穷尽式真源。
@@ -174,7 +174,7 @@ Track every background job id you start. You are notified in-session when a job 
 
 #### 模型看到什么
 
-启用 `waitReminder.enabled: true` 后，请求了 `wait: true` 且在任务仍活动时返回的 `job_output` 调用会在结果之后附加当前 tier 的文本作为通知。每个任务各自统计连续无果等待次数，非等待读取不计数；终止状态的 `job_output` 结果会清除该任务的计数，任务 id 在第一次等待前从零开始。当前 tier 是 `after` 阈值已达到的最后一项，`{count}` 展开为当前计数。该策略默认禁用。随附 tier 的文本为：
+启用 `waitReminder.enabled: true` 后，请求了 `wait: true` 且超时并在任务仍活动时返回的 `job_output` 调用会在结果之后附加当前 tier 的文本作为通知。每个任务各自统计连续无果等待次数，非等待读取不计数；被用户撰写的输入提前释放的等待不计数，并重置该任务的计数（新的用户输入开启新的行为序列）；终止状态的 `job_output` 结果会清除该任务的计数，任务 id 在第一次等待前从零开始。当前 tier 是 `after` 阈值已达到的最后一项，`{count}` 展开为当前计数。该策略默认禁用。随附 tier 的文本为：
 
 ##### 第一档提醒（一次无果等待）
 

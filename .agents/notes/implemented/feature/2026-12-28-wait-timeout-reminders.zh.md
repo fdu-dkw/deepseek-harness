@@ -12,7 +12,7 @@ Status: implemented
 
 两个官方等待原语各自拥有可选的 `waitReminder` 配置，默认禁用：[`dsh-tool-jobs`](../../../../packages/jobs/tool-jobs/README.zh.md) 中的 `job_output(wait: true)` 和 [`dsh-tool-subagent-control`](../../../../packages/subagent/tool-subagent-control/README.zh.md) 中的 `wait_agent`。每个策略包含有序的 `{ after, text }` tier：`after` 是递增的正整数，`text` 非空，`{count}` 展开为当前连续无果等待次数。随附的 tier 从 1 次和 3 次无果等待开始；即使禁用，非法配置也会在加载时失败。
 
-`job_output` 按 Agent 和任务 id 维护进程本地计数。请求 `wait: true` 且在任务仍活动时返回的调用计为一次无果等待；非等待读取不计数，任何终止结果的 `job_output` 结果都会清除该任务的计数。`wait_agent` 按 Agent 的收件箱维护进程本地计数：超时等待递增计数，返回待处理输入的等待清除计数。每个原语选择已达到阈值的最后一个 tier，并通过 `exec.deferContext()` 把文本作为通知延迟到正常工具结果之后。工具值不变，不阻塞或缩短任何等待，每次无果等待都会收到当前 tier 的提醒。
+`job_output` 按 Agent 和任务 id 维护进程本地计数。因超时而在任务仍活动时返回的 `wait: true` 调用计为一次无果等待；非等待读取不计数，被用户撰写的输入提前释放的等待不计数并重置该任务的计数，任何终止结果的 `job_output` 结果都会清除该任务的计数。`wait_agent` 按 Agent 的收件箱维护进程本地计数：超时等待递增计数，返回待处理输入的等待清除计数。每个原语选择已达到阈值的最后一个 tier，并通过 `exec.deferContext()` 把文本作为通知延迟到正常工具结果之后。工具值不变，不阻塞或缩短任何等待，每次无果等待都会收到当前 tier 的提醒。
 
 启用范围由 profile 或 preset 配置决定。后台任务文档警告，像 `dsh --profile headless` 这样在 agent 空闲后退出且不等待有主后台任务的一次性宿主必须保持 job 提醒禁用；`wait_agent` 在那里是安全的，因为 headless runner 会等待 subagent 树并把完成通知交付给父级。该功能默认禁用，因此 desktop profile 可以选择启用而不影响一次性 profile。
 

@@ -624,6 +624,91 @@ describe('job_output', () => {
     expect(reminderTexts(terminal)).toEqual([])
   })
 
+  it('does not count or remind a wait released early by user-authored input', async () => {
+    const { ctx } = await setup({
+      waitTimeoutMs: 5_000,
+      maxWaitTimeoutMs: 5_000,
+      waitReminder: {
+        enabled: true,
+        tiers: [
+          { after: 1, text: 'first tier: {count}' },
+          { after: 2, text: 'later tier: {count}' },
+        ],
+      },
+    })
+    const owner = await fakeAgent(ctx, 'sess-reminder-steer')
+    const p = producer({ owner: owner.id })
+    ctx.jobs.start(p.spec)
+    const id = startedId(ctx, 'bash-1')
+    p.append('partial\n')
+    try {
+      const registered = Promise.withResolvers<undefined>()
+      const originalWait = ctx.jobs.wait.bind(ctx.jobs)
+      vi.spyOn(ctx.jobs, 'wait').mockImplementation((...args) => {
+        const pending = originalWait(...args)
+        registered.resolve(undefined)
+        return pending
+      })
+      const pending = call(ctx, 'job_output', { job_id: id, wait: true, timeout_ms: 5_000 }, owner)
+      await registered.promise
+      insertNextStep(ctx, owner, 'RELEASE_INPUT')
+      const result = await pending
+      expect(result).toMatchObject({
+        isError: false,
+        value: { job: { status: 'running', detail: 'user steered' } },
+      })
+      expect(text(result)).toBe('partial\n[status: running, user steered]')
+      expect(reminderTexts(result)).toEqual([])
+    } finally { p.settle({ status: 'completed' }) }
+  })
+
+  it('resets a job\'s wait count when user-authored input releases the wait early', async () => {
+    const { ctx } = await setup({
+      waitTimeoutMs: 5_000,
+      maxWaitTimeoutMs: 5_000,
+      waitReminder: {
+        enabled: true,
+        tiers: [
+          { after: 1, text: 'first tier: {count}' },
+          { after: 2, text: 'later tier: {count}' },
+        ],
+      },
+    })
+    const owner = await fakeAgent(ctx, 'sess-reminder-reset')
+    const p = producer({ owner: owner.id })
+    ctx.jobs.start(p.spec)
+    const id = startedId(ctx, 'bash-1')
+    try {
+      const firstTimeout = await call(ctx, 'job_output', { job_id: id, wait: true, timeout_ms: 2 }, owner)
+      expect(firstTimeout).toMatchObject({ isError: false, value: { job: { status: 'running' } } })
+      expect(reminderTexts(firstTimeout)).toEqual(['first tier: 1'])
+
+      const registered = Promise.withResolvers<undefined>()
+      const originalWait = ctx.jobs.wait.bind(ctx.jobs)
+      vi.spyOn(ctx.jobs, 'wait').mockImplementation((...args) => {
+        const pending = originalWait(...args)
+        registered.resolve(undefined)
+        return pending
+      })
+      const steered = call(ctx, 'job_output', { job_id: id, wait: true, timeout_ms: 5_000 }, owner)
+      await registered.promise
+      insertNextStep(ctx, owner, 'NEW_USER_INPUT')
+      const released = await steered
+      expect(released).toMatchObject({
+        isError: false,
+        value: { job: { status: 'running', detail: 'user steered' } },
+      })
+      expect(reminderTexts(released)).toEqual([])
+      // The next step consumes the queued user input; the following wait
+      // would otherwise see it still queued and release immediately.
+      fakeInboxes.get(owner)?.splice(0)
+
+      const afterReset = await call(ctx, 'job_output', { job_id: id, wait: true, timeout_ms: 2 }, owner)
+      expect(afterReset).toMatchObject({ isError: false, value: { job: { status: 'running' } } })
+      expect(reminderTexts(afterReset)).toEqual(['first tier: 1'])
+    } finally { p.settle({ status: 'completed' }) }
+  })
+
   it('rejects empty or non-increasing wait reminder tiers at load', async () => {
     const ctx = new Context()
     await ctx.plugin(MemorySessionDataService)

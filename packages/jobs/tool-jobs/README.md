@@ -45,7 +45,7 @@ Waking is unbounded by default: an unattended agent that chains background comma
 
 ### Minimal configuration
 
-Loading the plugin with no config is the common path; a `waitTimeoutMs` above `maxWaitTimeoutMs` fails at load. `waitReminder.enabled: true` opts into tiered reminders on `job_output` waits that return while the job is still active; empty tiers, non-increasing `after` values, and empty tier text fail at load even while the policy is disabled.
+Loading the plugin with no config is the common path; a `waitTimeoutMs` above `maxWaitTimeoutMs` fails at load. `waitReminder.enabled: true` opts into tiered reminders on timed-out `job_output` waits that return while the job is still active; empty tiers, non-increasing `after` values, and empty tier text fail at load even while the policy is disabled.
 
 ```yaml
 - name: '@deepseek-ai/dsh-tool-jobs'
@@ -58,7 +58,7 @@ Loading the plugin with no config is the common path; a `waitTimeoutMs` above `m
 | `completionDelivery` | `wakeup` | `wakeup` opens a turn on an idle owner; `quiet` leaves the notice pending |
 | `maxConsecutiveWakes` | unset | Turns one owner may open by wake before notices degrade to injection; unset means no cap |
 | `inlineOutputBytes` | `2048` | Largest complete notice that carries the job's output and final result inline; `0` never inlines |
-| `waitReminder.enabled` | `false` | Append the active tier's reminder after a `job_output` wait returns while the job is still active |
+| `waitReminder.enabled` | `false` | Append the active tier's reminder after a timed-out `job_output` wait returns while the job is still active |
 | `waitReminder.tiers` | tiers at 1 and 3 waits without a result | Ordered `{ after, text }` entries; `after` is an increasing positive whole number and `{count}` expands to the consecutive wait count |
 
 The generated [configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-tool-jobs) is the exhaustive source for every accepted field and its JSDoc.
@@ -174,7 +174,7 @@ Append-only; newly visible content follows the reusable request prefix and does 
 
 #### What the model sees
 
-With `waitReminder.enabled: true`, a `job_output` call that requested `wait: true` and returned while the job is still active attaches the active tier's text as a notice after the result. Each job has its own count of consecutive waits without a terminal result; non-wait reads do not count. A terminal `job_output` result clears that job's count, and a job id starts at zero before its first wait. The active tier is the last entry whose `after` threshold is reached, and `{count}` expands to the current count. The policy is disabled by default. The shipped tiers read:
+With `waitReminder.enabled: true`, a `job_output` call that requested `wait: true` and timed out while the job is still active attaches the active tier's text as a notice after the result. Each job has its own count of consecutive waits without a terminal result; non-wait reads do not count. A wait released early by user-authored input does not count and resets that job's count, because the new input starts a new behavior sequence. A terminal `job_output` result clears that job's count, and a job id starts at zero before its first wait. The active tier is the last entry whose `after` threshold is reached, and `{count}` expands to the current count. The policy is disabled by default. The shipped tiers read:
 
 ##### First-tier reminder (one wait without a result)
 
